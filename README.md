@@ -5,7 +5,7 @@ Finance de marché · options · apprentissage automatique · simulation Monte-C
 
 ![Convergence de Monte-Carlo et erreur du réseau](figures/prix_options_ml.png)
 
-📄 [Rapport PDF (6 pages)](rapport/rapport.pdf) · 🇬🇧 English version: [ml-option-pricing](https://github.com/Ashraf-Parasha/ml-option-pricing)
+📄 [Rapport PDF (6 pages)](rapport/rapport.pdf) · 🇬🇧 [Version anglaise de ce projet](https://github.com/Ashraf-Parasha/ml-option-pricing)
 
 ## Problématique
 
@@ -15,7 +15,7 @@ quelle erreur ?** Le test porte sur un call européen, où Black-Scholes donne l
 
 ## Réponse en une ligne
 
-Le réseau se trompe en moyenne de **0,11 % du strike** (R² = 0,99992) et va environ **2 000 fois plus vite** qu'un
+Le réseau se trompe en moyenne de **0,11 % du prix d'exercice** (R² = 0,99992) et va environ **2 000 fois plus vite** qu'un
 Monte-Carlo à 100 000 trajectoires.
 
 ## Méthode
@@ -41,9 +41,9 @@ Réseau de neurones sur 20 000 options de test jamais vues :
 | Mesure | Valeur |
 |---|---|
 | R² | 0,99992 |
-| Erreur absolue moyenne | 0,106 % du strike |
-| 99e centile de l'erreur absolue | 0,351 % du strike |
-| Erreur relative moyenne (options de plus de 1 % du strike) | 1,31 % |
+| Erreur absolue moyenne | 0,106 % du prix d'exercice |
+| 99e centile de l'erreur absolue | 0,351 % du prix d'exercice |
+| Erreur relative moyenne (options de plus de 1 % du prix d'exercice) | 1,31 % |
 
 Temps pour évaluer 20 000 options (machine à deux cœurs, à titre indicatif) : Black-Scholes 3 ms, réseau de neurones
 26 ms, Monte-Carlo à 100 000 trajectoires par option 57 s. Le réseau va environ 2 000 fois plus vite que Monte-Carlo.
@@ -73,4 +73,4 @@ Rapport : `python rapport/donnees.py && cd rapport && pdflatex rapport.tex` (fig
 
 ---
 
-Bilal Ashraf · Master Ingénierie Mathématique, Université Côte d'Azur
+Bilal Ashraf · Master en Ingénierie Mathématique, Université Côte d'Azur
