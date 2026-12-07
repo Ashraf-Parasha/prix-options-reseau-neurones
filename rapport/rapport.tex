@@ -1,0 +1,324 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{rapport-ash}
+
+\begin{document}
+\titrerapport{Un réseau de neurones peut-il évaluer une option plus vite que Monte-Carlo ?}
+  {Prix d'un call européen par Black-Scholes, Monte-Carlo et réseau de neurones}{}
+
+% =====================================================================
+\section{Problématique}
+
+Une salle de marché détient des milliers d'options et doit les réévaluer plusieurs fois par jour, parfois en temps réel,
+pour connaître ses risques. Pour les options les plus simples, une formule donne le prix en une fraction de microseconde.
+Mais pour la plupart des produits réels (options sur moyenne, à barrière, sur plusieurs actifs, ou dans des modèles plus
+riches que celui de Black-Scholes), aucune formule n'existe, et l'on recourt à la méthode de Monte-Carlo : simuler des
+milliers de scénarios d'évolution du marché et faire la moyenne des gains. Cette méthode marche presque partout, mais
+elle est lente.
+
+Un modèle d'apprentissage automatique offre une autre voie. On l'entraîne une fois pour toutes, hors ligne, sur un grand
+nombre de prix déjà calculés ; ensuite, il rend un prix quasi instantanément. Toute la question est de savoir ce que l'on
+perd en précision. D'où la question de ce travail :
+
+\begin{cle}
+\centering\large\textbf{Un réseau de neurones peut-il reproduire le prix d'une option plus vite que Monte-Carlo,\\
+et avec quelle erreur ?}
+\end{cle}
+
+Le test porte volontairement sur un call européen, parce que la formule de Black-Scholes y donne le prix exact et rend
+l'erreur mesurable. Réponse : le réseau se trompe en moyenne de 0,11\,\% du strike et va environ 2\,000 fois plus vite
+qu'un Monte-Carlo à 100\,000 trajectoires.
+
+% =====================================================================
+\section{Définitions des termes}
+
+\begin{defi}{Produit dérivé sur actions et call européen}
+Un produit dérivé sur actions est un contrat dont la valeur dépend d'une action ou d'un indice boursier. Un \textbf{call
+européen} donne le droit d'acheter l'action au prix d'exercice (\emph{strike}) $K$ à la date $T$ ; à cette date, il
+rapporte $\max(S_T-K,0)$, où $S_T$ est le cours de l'action.
+\end{defi}
+
+\begin{defi}{Moneyness}
+Rapport $S/K$ entre le cours de l'action et le strike. Un call est \emph{à la monnaie} si $S/K=1$, \emph{dans la
+monnaie} si $S/K>1$ (il serait exercé aujourd'hui) et \emph{hors de la monnaie} si $S/K<1$ (il ne vaut que par l'espoir
+d'une hausse).
+\end{defi}
+
+\begin{defi}{Formule de Black-Scholes}
+Prix exact, en formule fermée, d'une option européenne lorsque l'action suit un mouvement brownien géométrique de
+volatilité $\sigma$ constante et que le taux sans risque $r$ est constant. Elle sert ici de juge de paix.
+\end{defi}
+
+\begin{defi}{Méthode de Monte-Carlo et erreur type}
+Le prix est estimé par la moyenne des gains actualisés sur $N$ scénarios simulés. L'\textbf{erreur type},
+écart-type des gains divisé par $\sqrt N$, mesure l'incertitude de cette moyenne : le vrai prix se trouve à moins de deux
+erreurs types de l'estimation dans 95\,\% des cas. Elle décroît en $1/\sqrt N$, si bien qu'un chiffre de précision en plus
+coûte 100 fois plus de scénarios.
+\end{defi}
+
+\begin{defi}{Réseau de neurones (perceptron multicouche)}
+Fonction construite par couches successives : chaque neurone calcule une somme pondérée de ses entrées puis lui applique
+une fonction non linéaire simple, ici ReLU, $x\mapsto\max(x,0)$. Les poids sont ajustés sur des exemples pour que la
+sortie s'approche de la cible. Avec assez de neurones, un tel réseau peut approcher n'importe quelle fonction régulière.
+\end{defi}
+
+\begin{defi}{Apprentissage, test et coefficient $R^2$}
+Le réseau apprend sur un \textbf{jeu d'apprentissage}, puis il est jugé sur un \textbf{jeu de test} qu'il n'a jamais vu,
+pour vérifier qu'il généralise au lieu de mémoriser. Le coefficient $R^2$ mesure la part de la variabilité des prix
+expliquée par le modèle : 1 pour un modèle parfait, 0 pour un modèle qui répond toujours la moyenne.
+\end{defi}
+
+% =====================================================================
+\section{Méthodes}
+
+\subsection{Trois façons d'obtenir un prix}
+
+La même option est évaluée de trois manières (figure~\ref{fig:methodes}) : par la formule de Black-Scholes, qui donne la
+référence exacte ; par Monte-Carlo, dont on mesure la convergence de 1\,000 à 1\,000\,000 de trajectoires ; et par un
+réseau de neurones, dont on mesure la précision et la vitesse.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[>=Stealth, every node/.style={font=\small}]
+\node[boite, text width=2.6cm] (p) {Paramètres\\$S/K,\ T,\ \sigma,\ r$};
+\node[boite, text width=3.1cm, right=1.3cm of p, yshift=1.5cm] (bs) {Black-Scholes\\formule exacte};
+\node[boite, text width=3.1cm, right=1.3cm of p] (mc) {Monte-Carlo\\$N$ scénarios};
+\node[boite, text width=3.1cm, right=1.3cm of p, yshift=-1.5cm] (rn) {Réseau de neurones\\2 couches de 64};
+\node[boite, text width=2.4cm, right=1.3cm of mc] (c) {Prix $C/K$};
+\foreach \n in {bs,mc,rn} {\draw[->, thick] (p.east) -- (\n.west); \draw[->, thick] (\n.east) -- (c.west);}
+\node[font=\scriptsize, right=0.1cm of bs.east, anchor=south west] {instantané, exact};
+\node[font=\scriptsize, right=0.1cm of rn.east, anchor=north west] {instantané, approché};
+\end{tikzpicture}
+\caption{Les trois méthodes comparées. Le réseau apprend sur des prix de Black-Scholes, puis rend ses prix sans formule ni simulation.}
+\label{fig:methodes}
+\end{figure}
+
+\subsection{Données d'apprentissage}
+
+On tire au hasard 100\,000 options pour l'apprentissage et 20\,000 autres pour le test, avec des paramètres uniformes
+dans des plages réalistes : moneyness entre 0,6 et 1,4, maturité entre 0,1 et 2 ans, volatilité entre 10\,\% et 60\,\%,
+taux entre 0\,\% et 6\,\%. La cible de chaque option est son prix exact de Black-Scholes.
+
+\subsection{Architecture du réseau}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=3.1cm, y=0.62cm, >=Stealth, every node/.style={font=\small}]
+\foreach \i/\l in {1/{$S/K$},2/{$T$},3/{$\sigma$},4/{$r$}} {
+  \node[circle, draw, fill=couleurA!20, minimum size=0.55cm] (e\i) at (0,{-\i*1.4+0.5}) {};
+  \node[left=0.1cm of e\i] {\l};}
+\foreach \c/\x in {1/1,2/2} {
+  \foreach \j in {1,...,6} {\node[circle, draw, fill=couleurC!20, minimum size=0.45cm] (h\c\j) at (\x,{-\j*1.05+0.95}) {};}
+  \node at (\x,-6.3) {$\vdots$}; \node[font=\scriptsize] at (\x,-7.1) {64 neurones (ReLU)};}
+\node[circle, draw, fill=couleurB!30, minimum size=0.6cm] (s) at (3,-3) {};
+\node[right=0.1cm of s] {$C/K$};
+\foreach \i in {1,...,4} \foreach \j in {1,...,6} \draw[black!25] (e\i) -- (h1\j);
+\foreach \i in {1,...,6} \foreach \j in {1,...,6} \draw[black!25] (h1\i) -- (h2\j);
+\foreach \j in {1,...,6} \draw[black!25] (h2\j) -- (s);
+\node[font=\scriptsize] at (0,-7.1) {entrées normalisées};
+\node[font=\scriptsize] at (3,-7.1) {sortie};
+\end{tikzpicture}
+\caption{Perceptron à deux couches cachées de 64 neurones : environ 4\,500 poids ajustés.}
+\label{fig:reseau}
+\end{figure}
+
+Le réseau compte deux couches cachées de 64 neurones à activation ReLU (figure~\ref{fig:reseau}). Les entrées sont
+centrées et réduites, et l'apprentissage s'arrête de lui-même lorsque l'erreur cesse de baisser sur une partie des données
+mise de côté (\emph{arrêt précoce}). Il utilise la bibliothèque scikit-learn ; la graine aléatoire est fixée à 42.
+
+% =====================================================================
+\section{Calculs}
+
+\subsection{Référence de Black-Scholes}
+
+Avec $d_1=\dfrac{\ln(S/K)+(r+\sigma^2/2)\,T}{\sigma\sqrt T}$ et $d_2=d_1-\sigma\sqrt T$, le prix du call vaut
+\[
+C = S\,\Phi(d_1)-K\,e^{-rT}\,\Phi(d_2),
+\]
+où $\Phi$ est la fonction de répartition de la loi normale centrée réduite.
+
+\subsection{Estimateur de Monte-Carlo}
+
+Sous la probabilité risque neutre, l'action suit un mouvement brownien géométrique, dont la valeur à l'échéance se
+simule exactement :
+\[
+S_T=S_0\exp\Bigl[\Bigl(r-\frac{\sigma^2}{2}\Bigr)T+\sigma\sqrt T\,Z\Bigr],\qquad
+\hat C=\frac{e^{-rT}}{N}\sum_{i=1}^{N}\max\bigl(S_T^{(i)}-K,0\bigr),\qquad Z\sim\mathcal N(0,1).
+\]
+L'erreur type vaut $\hat s/\sqrt N$, où $\hat s$ est l'écart-type empirique des gains actualisés.
+
+\subsection{Une astuce : l'homogénéité du prix}
+
+Si l'on multiplie à la fois le cours $S$ et le strike $K$ par une même constante, le prix du call est multiplié par cette
+constante : $C(\lambda S,\lambda K)=\lambda\,C(S,K)$. On peut donc écrire
+\[
+\frac{C(S,K,T,\sigma,r)}{K}=C\Bigl(\frac SK,\,1,\,T,\,\sigma,\,r\Bigr).
+\]
+Le réseau apprend ainsi une fonction de quatre variables, $(S/K,T,\sigma,r)\mapsto C/K$, au lieu de cinq. Cette
+réduction supprime aussi tout problème d'échelle : un même réseau sert pour une action à 10\,€ comme pour une action à
+1\,000\,€.
+
+\subsection{Mesures de l'erreur}
+
+Sur les 20\,000 options de test, on note $e_i=\hat y_i-y_i$ l'écart entre le prix prédit et le prix exact, exprimé en
+fraction du strike. On calcule l'erreur absolue moyenne $\frac1n\sum|e_i|$, la racine de l'erreur quadratique moyenne
+(RMSE), le 99\textsuperscript{e} centile de $|e_i|$, le coefficient $R^2=1-\sum e_i^2/\sum(y_i-\bar y)^2$, et l'erreur
+relative moyenne $|e_i|/y_i$ restreinte aux options qui valent plus de 1\,\% du strike, pour ne pas diviser par des prix
+presque nuls.
+
+% =====================================================================
+\section{Résultats}
+
+\subsection{Convergence de Monte-Carlo}
+
+L'option de référence a pour paramètres $S=K=100$, $T=1$ an, $\sigma=20\,\%$ et $r=3\,\%$ ; son prix de Black-Scholes
+vaut 9,4134.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{rrrr}
+\toprule
+Trajectoires $N$ & Prix Monte-Carlo & Erreur type & Erreur absolue \\
+\midrule
+1\,000 & 8,8811 & 0,4293 & 0,5323 \\
+10\,000 & 9,3590 & 0,1421 & 0,0544 \\
+100\,000 & 9,3936 & 0,0449 & 0,0198 \\
+1\,000\,000 & 9,4200 & 0,0141 & 0,0066 \\
+\bottomrule
+\end{tabular}
+\caption{Convergence de Monte-Carlo vers le prix exact de 9,4134.}
+\label{tab:mc}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{loglogaxis}[width=0.7\linewidth, height=5cm, xmin=600, xmax=1.6e6, ymin=0.004, ymax=1,
+  xlabel={Nombre de trajectoires $N$}, ylabel={Erreur}, legend pos=north east, log basis x=10]
+\addplot[serieA, mark=*] table[x=n, y=et] {donnees/convergence.dat}; \addlegendentry{erreur type}
+\addplot[nuage=couleurB, mark=square*, mark size=1.8pt] table[x=n, y=err] {donnees/convergence.dat}; \addlegendentry{erreur réelle $|\hat C-C|$}
+\addplot[repere, dashed, domain=1000:1e6] {0.4293*sqrt(1000/x)}; \addlegendentry{pente $1/\sqrt N$}
+\end{loglogaxis}
+\end{tikzpicture}
+\caption{L'erreur type est divisée par environ 3,2 ($\sqrt{10}$) chaque fois que $N$ est multiplié par 10.}
+\label{fig:convergence}
+\end{figure}
+
+L'erreur type suit exactement la pente $1/\sqrt N$ (tableau~\ref{tab:mc}, figure~\ref{fig:convergence}) : gagner un
+chiffre de précision coûte 100 fois plus de trajectoires. Avec un million de scénarios, l'erreur est encore d'un
+centime environ.
+
+\subsection{Précision du réseau de neurones}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lr}
+\toprule
+Mesure (20\,000 options de test jamais vues) & Valeur \\
+\midrule
+$R^2$ & 0,99992 \\
+Erreur absolue moyenne & 0,106\,\% du strike \\
+RMSE & 0,134\,\% du strike \\
+99\textsuperscript{e} centile de l'erreur absolue & 0,351\,\% du strike \\
+Erreur relative moyenne (options de plus de 1\,\% du strike, 89\,\% du test) & 1,31\,\% \\
+\bottomrule
+\end{tabular}
+\caption{Précision du réseau de neurones sur le jeu de test.}
+\label{tab:rn}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=g1, width=0.47\linewidth, height=5cm, xmin=0.6, xmax=1.4, ymin=0, ymax=45,
+  xlabel={Moneyness $S/K$}, ylabel={Prix (\% du strike)}, legend pos=north west, legend style={font=\scriptsize},
+  title={\small $T=1$ an, $\sigma=20\,\%$, $r=3\,\%$}, xtick={0.6,0.8,...,1.4}, xticklabel style={/pgf/number format/fixed, /pgf/number format/precision=1}, /pgf/number format/precision=1]
+\addplot[serieA] table[x=m, y=bs] {donnees/courbe.dat}; \addlegendentry{Black-Scholes}
+\addplot[serieB] table[x=m, y=rn] {donnees/courbe.dat}; \addlegendentry{réseau}
+\end{axis}
+\begin{axis}[at={(g1.east)}, anchor=west, xshift=1.9cm, width=0.47\linewidth, height=5cm, xmin=-0.6, xmax=0.6, ymin=0,
+  xlabel={Erreur du réseau (\% du strike)}, ylabel={Nombre d'options}, title={\small 20\,000 options de test},
+  xtick={-0.6,-0.3,0,0.3,0.6}, xticklabel style={/pgf/number format/fixed, /pgf/number format/precision=1},
+  scaled y ticks=false]
+\addplot[ybar interval, fill=couleurA!35, draw=couleurA] table[x=x, y=n] {donnees/histogramme.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{À gauche, la courbe de prix apprise se superpose à la formule exacte. À droite, la distribution des erreurs est
+étroite et centrée sur zéro ; 8 options sur 20\,000 sortent de l'intervalle affiché.}
+\label{fig:rn}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.72\linewidth, height=4.6cm, ybar, bar width=12pt, xmin=0.6, xmax=1.4, ymin=0, ymax=4.6,
+  xlabel={Moneyness $S/K$ (tranches de 0,1)}, ylabel={Erreur relative (\%)}, grid=none,
+  nodes near coords, nodes near coords style={font=\scriptsize}, /pgf/number format/precision=1, /pgf/number format/fixed]
+\addplot[fill=couleurD!70, draw=black] table[x=m, y=rel] {donnees/erreur_moneyness.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Erreur relative moyenne selon la moneyness (options de plus de 1\,\% du strike). Le réseau est le moins précis,
+en relatif, sur les options hors de la monnaie, dont le prix est faible.}
+\label{fig:moneyness}
+\end{figure}
+
+L'erreur absolue moyenne vaut 0,11\,\% du strike, soit 11 centimes pour un strike de 100 (tableau~\ref{tab:rn},
+figure~\ref{fig:rn}). C'est plus que l'erreur type de 4,5 centimes d'un Monte-Carlo à 100\,000 trajectoires sur l'option
+de référence : le réseau est moins précis. L'erreur relative (1,3\,\%) dépasse l'erreur absolue parce que les options hors
+de la monnaie ont des prix faibles, et c'est là que le réseau est le plus fragile : près de 4\,\% d'erreur relative pour
+$S/K$ autour de 0,65, contre 0,24\,\% pour les options très dans la monnaie (figure~\ref{fig:moneyness}).
+
+\subsection{Vitesse}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lr}
+\toprule
+Méthode (évaluation des 20\,000 options de test) & Temps \\
+\midrule
+Black-Scholes (formule fermée) & 3 ms \\
+Réseau de neurones & 26 ms \\
+Monte-Carlo, 100\,000 trajectoires par option (extrapolé à partir de 200 options) & 57 s \\
+\bottomrule
+\end{tabular}
+\caption{Temps de calcul sur une machine à deux cœurs.}
+\label{tab:vitesse}
+\end{table}
+
+Le réseau va environ 2\,000 fois plus vite que Monte-Carlo (tableau~\ref{tab:vitesse}), après un apprentissage unique de
+12,5 secondes. Les temps dépendent de la machine ; seul l'ordre de grandeur compte.
+
+% =====================================================================
+\section{Conclusion et limites}
+
+\subsection{Réponse à la question}
+
+Oui : un réseau de neurones de deux couches de 64 neurones reproduit le prix d'un call européen avec une erreur moyenne de
+0,11\,\% du strike et un $R^2$ de 0,99992, environ 2\,000 fois plus vite qu'un Monte-Carlo à 100\,000 trajectoires. Il est
+un peu moins précis que ce Monte-Carlo, surtout en relatif sur les options hors de la monnaie, mais des milliers de fois
+plus rapide.
+
+\subsection{Ce qu'il faut retenir}
+
+\begin{itemize}
+  \item Pour un call européen, le réseau ne sert à rien en pratique, puisque Black-Scholes est exact et plus rapide encore.
+  Ce travail est une preuve de concept : la même démarche s'applique aux produits sans formule fermée, où les prix
+  d'apprentissage viennent de Monte-Carlo.
+  \item La structure du problème aide l'apprentissage : l'homogénéité du prix retire une variable et tout problème d'échelle.
+  \item Une erreur absolue faible peut cacher une erreur relative forte sur les petits prix.
+\end{itemize}
+
+\subsection{Limites}
+
+\begin{itemize}
+  \item \textbf{Cibles exactes.} Les prix d'apprentissage sont des prix exacts de Black-Scholes. Avec des prix issus de
+  Monte-Carlo, le réseau devrait aussi lisser le bruit de simulation.
+  \item \textbf{Domaine de validité.} Le réseau n'est valable que dans les plages de paramètres vues à l'apprentissage, et
+  il ne fournit aucune borne d'erreur.
+  \item \textbf{Absence d'arbitrage.} Rien ne garantit que les prix appris respectent les propriétés imposées par
+  l'absence d'arbitrage (croissance en $S$, convexité en $K$), et les grecques obtenues en dérivant le réseau sont plus
+  bruitées que les prix.
+  \item \textbf{Prolongements.} Entraîner le réseau sur un produit exotique (option asiatique ou à barrière) évalué par
+  Monte-Carlo, ou sur le modèle de Heston, où le gain de vitesse devient réellement utile.
+\end{itemize}
+
+\end{document}
