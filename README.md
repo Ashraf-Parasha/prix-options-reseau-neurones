@@ -45,6 +45,8 @@ Réseau de neurones sur 20 000 options de test jamais vues :
 | 99e centile de l'erreur absolue | 0,351 % du prix d'exercice |
 | Erreur relative moyenne (options de plus de 1 % du prix d'exercice) | 1,31 % |
 
+Sur les 20 000 options de test, 430 prix bruts dépassent les bornes théoriques, dont 135 prix négatifs. La projection dans l’intervalle admissible ramène l’erreur absolue moyenne de 0,106 % à 0,104 % du prix d’exercice. Le tableau présente les scores bruts.
+
 Temps pour évaluer 20 000 options (machine à deux cœurs, à titre indicatif) : Black-Scholes 3 ms, réseau de neurones
 26 ms, Monte-Carlo à 100 000 trajectoires par option 57 s. Le réseau va environ 2 000 fois plus vite que Monte-Carlo.
 

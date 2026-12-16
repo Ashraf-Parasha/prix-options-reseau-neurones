@@ -87,6 +87,16 @@ def main():
     duree_app = time.perf_counter() - debut
 
     pred = modele.predict(normaliseur.transform(x_test))
+    # Conserver les scores bruts pour que la correction reste mesurable.
+    m, t, _, rate = x_test.T
+    lower = np.maximum(0.0, m - np.exp(-rate * t))
+    upper = m
+    bounded = np.clip(pred, lower, upper)
+    assert np.all((bounded >= lower) & (bounded <= upper))
+    outside = (pred < lower - 1e-12) | (pred > upper + 1e-12)
+    print("Prix négatifs:", int((pred < 0).sum()))
+    print("Hors bornes:", int(outside.sum()))
+    print("Erreur absolue après projection (% du strike):", round(float(np.abs(bounded - y_test).mean() * 100), 5))
     err = pred - y_test
     liquides = y_test > 0.01                    # options qui valent plus de 1 % du strike
     print(f"\n--- Réseau de neurones (2 x 64 neurones, {N_APPRENTISSAGE:,} prix d'apprentissage) ---")
